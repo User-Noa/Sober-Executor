@@ -1,0 +1,47 @@
+#!/usr/bin/env bash
+set -euo pipefail
+SOBER="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." && pwd -P)"
+XML="$SOBER/home/.var/app/org.vinegarhq.Sober/data/sober/appData/GlobalBasicSettings_13.xml"
+CFG="$SOBER/home/.var/app/org.vinegarhq.Sober/config/sober/config.json"
+[[ -f "$XML" ]] || { echo "settings xml not found"; exit 0; }
+[[ -f "$XML.bak" ]] || cp -a "$XML" "$XML.bak"
+python3 - "$XML" <<'PY'
+import re, sys
+p = sys.argv[1]
+s = open(p).read()
+def setv(kind, name, val):
+    global s
+    pat = rf'<{kind} name="{name}">[^<]*</{kind}>'
+    rep = f'<{kind} name="{name}">{val}</{kind}>'
+    if re.search(pat, s):
+        s = re.sub(pat, rep, s)
+    else:
+        s = s.replace('<Properties>', '<Properties>\n\t\t\t' + rep, 1)
+setv('float', 'MouseSensitivity', '0.25')
+setv('bool', 'CameraYInverted', 'false')
+setv('token', 'CameraMode', '0')
+setv('bool', 'ComputerCameraMovementChanged', 'true')
+setv('token', 'ComputerCameraMovementMode', '4')
+setv('token', 'GraphicsOptimizationMode', '0')
+setv('int', 'GraphicsQualityLevel', '1')
+setv('token', 'SavedQualityLevel', '1')
+setv('int', 'QualityResetLevel', '1')
+setv('int', 'FramerateCap', '-1')
+setv('bool', 'MaxQualityEnabled', 'false')
+setv('bool', 'Fullscreen', 'true')
+setv('float', 'MasterVolume', '0.5')
+open(p, 'w').write(s)
+PY
+if [[ -f "$CFG" ]]; then
+python3 - "$CFG" <<'PY'
+import re, sys
+p = sys.argv[1]
+s = open(p).read()
+m = re.search(r'"fflags"\s*:\s*\{[^}]*\}', s, re.S)
+if m:
+    block = '"fflags": {\n        "DFIntTaskSchedulerTargetFps": 9999,\n        "FFlagDebugGraphicsPreferVulkan": true\n    }'
+    s = s[:m.start()] + block + s[m.end():]
+    open(p, 'w').write(s)
+PY
+fi
+echo "settings locked (sens 0.25, CameraToggle, Performance/low graphics, fps unlimited)"

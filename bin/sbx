@@ -1,0 +1,48 @@
+#!/usr/bin/env bash
+set -uo pipefail
+source "$(dirname "${BASH_SOURCE[0]}")/_common.sh"
+
+if ! sbx_baseline_ready; then
+  echo "sbx is not initialized — run: $SOBER/bin/sbx-init" >&2
+  exit 1
+fi
+if [[ $# -eq 0 ]]; then
+  echo "usage: sbx <command> [args...]" >&2
+  echo "  e.g. sbx bash | sbx git clone URL | sbx pacman -S pkg | sbx docker run ..." >&2
+  exit 2
+fi
+
+REAL_HOME="${HOME}"
+export SBX=1 SBX_ROOT="$SOBER" SBX_REAL_HOME="$REAL_HOME"
+export HOME="$SOBER/home"
+export XDG_CONFIG_HOME="$HOME/.config"
+export XDG_DATA_HOME="$HOME/.local/share"
+export XDG_STATE_HOME="$HOME/.local/state"
+export XDG_CACHE_HOME="$HOME/.cache"
+if [[ "${SBX_GUI:-0}" == 1 ]]; then
+  export XDG_RUNTIME_DIR="${SBX_REAL_RUNTIME:-/run/user/$(id -u)}"
+else
+  export XDG_RUNTIME_DIR="$SOBER/tmp/run"
+fi
+export TMPDIR="$SOBER/tmp"
+export PATH="$SOBER/bin:$PATH"
+
+mkdir -p "$HOME/.config" "$HOME/.local/share" "$HOME/.local/state" "$HOME/.cache" \
+         "$XDG_RUNTIME_DIR" "$TMPDIR"
+chmod 700 "$XDG_RUNTIME_DIR"
+
+start="$(date +%s)"
+start_ns="$(date +%s%N)"
+{
+  printf '%s [%s] RUN' "$(sbx_ts)" "$PWD"
+  for a in "$@"; do printf ' %q' "$a"; done
+  printf '\n'
+} >> "$LOGDIR/session.log"
+
+"$@"
+rc=$?
+dur=$(( ($(date +%s%N) - start_ns) / 1000000 ))
+printf '%s [%s] EXIT %d (%dms)\n' "$(sbx_ts)" "$PWD" "$rc" "$dur" >> "$LOGDIR/session.log"
+
+sbx_scan_stray "$start" || true
+exit $rc

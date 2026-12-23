@@ -1,0 +1,297 @@
+#!/usr/bin/env bash
+set -uo pipefail
+SOBER="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." && pwd -P)"
+BIN="$SOBER/bin"
+SCRIPTS="$SOBER/scripts"
+LIB="$SOBER/lib"
+GAMES="$SOBER/games.tsv"
+SCRATCH="$SOBER/home/.var/app/org.vinegarhq.Sober/scratch"
+CONSOLE="$SCRATCH/exec_console.log"
+touch "$GAMES"
+
+usage() {
+  cat <<'U'
+sober-play — launch Sober fast + auto-join saved games + auto-load scripts
+
+  sober-play
+      Start Sober normally (home screen). No auto-join, no cheat loaded.
+
+  sober-play <game>
+      Direct-join a saved game. Also applies performance settings and
+      auto-loads Noa.lua + that game's attached scripts.
+      Tip: you do not need to type .lua, and names match case-insensitively.
+
+  sober-play list
+      Show saved games and their auto-loaded scripts.
+
+  sober-play save [name]
+      Save the CURRENTLY RUNNING game (must be joined in a game).
+      Captures PlaceId, real title from Roblox API, and every script you ran
+      with `sx <script>` during this session — they become that game's
+      auto-load list. If [name] is omitted, the real game title is used.
+      Re-saving an existing game keeps its old name and updates its scripts.
+
+  sober-play add <game> <script>
+      MANUAL attach: add a script (from ~/Sober/scripts, without .lua) to an
+      already-saved game's auto-load list. Does NOT need the game to be
+      running. Use this to pre-attach a script you never ran with sx.
+      (For scripts you already ran this session, `sober-play save` captures
+      them automatically — no `add` needed.)
+
+  sober-play del <game> <script>
+      Remove a script from that game's auto-load list.
+
+  sober-play rm <game>
+      Delete a saved game completely.
+
+  sober-play stop
+      Close the running Sober client (also flushes settings before kill).
+
+  sober-play clean
+      Delete safe-to-remove caches (game asset cache, crash dumps, OTA backup
+      caches, temp files). Keeps login, settings, saved games, executor,
+      flatpak runtimes and the Roblox packages. Stop the client first.
+
+  Examples:
+      sober-play "Climb Scary Worm Tower 3"   # join saved game + Noa + extras
+      sober-play save                         # save current game as its title
+      sober-play save "My Tower"              # save current game under a name
+      sober-play add "My Tower" EspScript     # auto-load EspScript next time
+      sober-play list
+
+  Files:
+      saved games : ~/Sober/games.tsv
+      scripts     : ~/Sober/scripts/<name>.lua
+      logs        : ~/Sober/logs/
+U
+}
+
+norm() { tr '[:upper:]' '[:lower:]' | sed -e 's/[ _]\+/-/g' -e 's/[^a-z0-9-]//g'; }
+
+lookup() {
+  local q="$1" nq qn
+  nq="$(printf '%s' "$q" | norm)"
+  awk -F'\t' -v q="$q" -v nq="$nq" '
+    BEGIN{IGNORECASE=1}
+    {
+      nm=$1; ttl=$3; place=$2
+      lnm=tolower(nm); lttl=tolower(ttl)
+      gsub(/[_ ]+/,"-",lnm); gsub(/[_ ]+/,"-",lttl)
+      if (lnm==tolower(q) || lnm==nq || lttl==tolower(q) || lttl==nq) { print place "\t" nm "\t" ttl; exit }
+    }' "$GAMES"
+}
+
+cmd_list() {
+  if [[ ! -s "$GAMES" ]]; then echo "no saved games yet (use: sober-play save [name])"; return 0; fi
+  printf "  %-30s %-18s %-10s %s\n" "NAME" "PLACE ID" "AUTOLOAD" "TITLE"
+  awk -F'\t' '{ printf "  %-30s %-18s %-10s %s\n", $1, $2, ($6!="" ? "Noa," $6 : "Noa"), ($3!=$1 ? $3 : "") }' "$GAMES"
+}
+
+cmd_save() {
+  local want="${1:-}"
+  local mark new line place u title name
+  mark=$(stat -c%s "$CONSOLE" 2>/dev/null || echo 0)
+  "$BIN/sx" "$LIB/getgame.lua" >/dev/null 2>&1 || true
+  sleep 0.4
+  new=$(tail -c +$((mark + 1)) "$CONSOLE" 2>/dev/null || true)
+  line=$(printf '%s\n' "$new" | grep -a '__NC_SAVE__' | tail -1)
+  if [[ -z "$line" ]]; then
+    echo "save failed: no game running (start Sober + join a game first)" >&2
+    return 1
+  fi
+  IFS=$'\t' read -r _ place u title <<< "$line"
+  title="${title%$'\r'}"
+  name="${want:-$title}"
+  if [[ -z "$want" ]]; then
+    prevname=$(awk -F'\t' -v p="$place" '$2==p {print $1}' "$GAMES" | head -1)
+    [[ -n "$prevname" ]] && name="$prevname"
+  fi
+  # scripts loaded this session (recorded by sx)
+  extras=""
+  if [[ -f "$SOBER/logs/session-start" && -f "$SOBER/logs/sx-scripts.log" ]]; then
+    st=$(cat "$SOBER/logs/session-start")
+    extras=$(awk -F'\t' -v st="$st" '$1>=st {print $2}' "$SOBER/logs/sx-scripts.log" | grep -vx 'Noa' | awk '!s[$0]++' | paste -sd, -)
+  fi
+  # if nothing detected this session, keep previously attached extras for this place
+  if [[ -z "$extras" ]]; then
+    prev=$(awk -F'\t' -v p="$place" '$2==p {print $6}' "$GAMES" | head -1)
+    extras="${prev:-}"
+  fi
+  awk -F'\t' -v p="$place" '$2!=p' "$GAMES" > "$GAMES.tmp" 2>/dev/null || true
+  printf '%s\t%s\t%s\t%s\t%s\t%s\n' "$name" "$place" "$title" "$u" "$(date -Is)" "$extras" >> "$GAMES.tmp"
+  mv "$GAMES.tmp" "$GAMES"
+  echo "saved: '$name'  place=$place  title=$title${extras:+  autoload=$extras}"
+}
+
+cmd_attach() {
+  local game="${1:-}" script="${2:-}" mode="${3:-add}"
+  [[ -z "$game" || -z "$script" ]] && { usage; return 2; }
+  local pl
+  pl=$(lookup "$game" | cut -f1)
+  if [[ -z "$pl" ]]; then echo "not found: $game" >&2; return 1; fi
+  script="${script%.lua}"; script="$(basename "$script")"
+  local cur new
+  cur=$(awk -F'\t' -v p="$pl" '$2==p {print $6}' "$GAMES" | head -1)
+  if [[ "$mode" == add ]]; then
+    new=$(printf '%s\n%s\n' "$cur" "$script" | tr ',' '\n' | sed '/^$/d' | awk '!s[$0]++' | paste -sd, -)
+  else
+    new=$(printf '%s\n' "$cur" | tr ',' '\n' | grep -vx "$script" | sed '/^$/d' | paste -sd, -)
+  fi
+  awk -F'\t' -v OFS='\t' -v p="$pl" -v ex="$new" '$2==p {$6=ex} {print}' "$GAMES" > "$GAMES.tmp" && mv "$GAMES.tmp" "$GAMES"
+  echo "'$game' autoload: ${new:-none}"
+}
+
+cmd_rm() {
+  local q="${1:-}"
+  [[ -z "$q" ]] && { usage; return 2; }
+  local pl
+  pl=$(lookup "$q" | cut -f1)
+  if [[ -z "$pl" ]]; then echo "not found: $q" >&2; return 1; fi
+  awk -F'\t' -v p="$pl" '$2!=p' "$GAMES" > "$GAMES.tmp" && mv "$GAMES.tmp" "$GAMES"
+  echo "removed: $q"
+}
+
+stop_client() {
+  pkill -x Main 2>/dev/null || true
+  pkill -x sober 2>/dev/null || true
+  sleep 2
+  pkill -9 -x Main 2>/dev/null || true
+  pkill -9 -x sober 2>/dev/null || true
+}
+
+launch() {
+  local uri="${1:-}" no_cheat="${2:-0}" no_boost="${3:-0}"
+  placeid=""
+  if [[ -n "$uri" ]]; then placeid=$(printf '%s' "$uri" | sed -n 's/.*placeId=\([0-9]*\).*/\1/p'); fi
+  if [[ ! -f "$SOBER/lib/hook/exec_hook.so" || -z "$(ls "$SOBER/lib/hook/profiles/"*.ini 2>/dev/null)" ]]; then
+    echo "Noa hook is not built yet — run: cd '$SOBER' && ./install.sh" >&2
+    exit 1
+  fi
+  stop_client
+  mkdir -p "$SOBER/logs"
+  date +%s > "$SOBER/logs/session-start"
+  printf '2' > "$SCRATCH/gate_mode"
+  printf '11' > "$SCRATCH/hook_mode"
+  touch "$SCRATCH/resume_off" "$SCRATCH/vm_free"
+  rm -f "$SCRATCH/noenv"
+  if [[ "$no_boost" != 1 ]]; then
+    if [[ -t 0 ]] && ! sudo -n true 2>/dev/null; then sudo -v 2>/dev/null || true; fi
+    "$BIN/sober-boost"
+  fi
+  "$BIN/sober-settings"
+  if [[ -n "$uri" ]]; then
+    nohup setsid "$BIN/sober-inject" "$uri" > "$SOBER/logs/sober-inject.log" 2>&1 < /dev/null &
+  else
+    nohup setsid "$BIN/sober-inject" > "$SOBER/logs/sober-inject.log" 2>&1 < /dev/null &
+  fi
+  disown
+  for _ in $(seq 1 50); do
+    if ss -ltn 2>/dev/null | grep -q 6767; then break; fi
+    sleep 0.5
+  done
+  if ! ss -ltn 2>/dev/null | grep -q 6767; then
+    echo "error: hook did not come up (see $SOBER/logs/sober-inject.log)" >&2
+    return 1
+  fi
+  echo "Sober launched, hook online."
+  [[ "$no_boost" != 1 ]] && {
+    sudo -n sh -c 'renice -n -10 -p $(pgrep -x Main) $(pgrep -x sober) >/dev/null 2>&1' 2>/dev/null || true
+  }
+  if [[ -n "$uri" ]]; then
+    local inplace=0
+    for _ in $(seq 1 60); do
+      local mark new
+      mark=$(stat -c%s "$CONSOLE" 2>/dev/null || echo 0)
+      "$BIN/sx" -c 'print("__NC_IN__", game.PlaceId)' >/dev/null 2>&1 || true
+      sleep 0.3
+      new=$(tail -c +$((mark + 1)) "$CONSOLE" 2>/dev/null || true)
+      if grep -aq '__NC_IN__' <<< "$new"; then inplace=1; break; fi
+      sleep 1
+    done
+    if [[ $inplace == 1 ]]; then
+      echo "joined game."
+      # wait until player + PlayerGui exist
+      for _ in $(seq 1 30); do
+        local mark new
+        mark=$(stat -c%s "$CONSOLE" 2>/dev/null || echo 0)
+        "$BIN/sx" -c 'local p=game:GetService("Players"); local lp=p.LocalPlayer; print("__NC_READY__", lp ~= nil and lp:FindFirstChildOfClass("PlayerGui") ~= nil)' >/dev/null 2>&1 || true
+        sleep 0.3
+        new=$(tail -c +$((mark + 1)) "$CONSOLE" 2>/dev/null || true)
+        if grep -aq '__NC_READY__ true' <<< "$new"; then break; fi
+        sleep 1
+      done
+      if [[ "$no_cheat" != 1 && -f "$SCRIPTS/Noa.lua" ]]; then
+        for _ in 1 2 3 4 5; do
+          sleep 2
+          "$BIN/sx" Noa >/dev/null 2>&1 || true
+          sleep 5
+          local mark new
+          mark=$(stat -c%s "$CONSOLE" 2>/dev/null || echo 0)
+          "$BIN/sx" -c 'print("__NC_CHEAT__", type(getgenv().execCmd))' >/dev/null 2>&1 || true
+          sleep 0.4
+          new=$(tail -c +$((mark + 1)) "$CONSOLE" 2>/dev/null || true)
+          if grep -aq '__NC_CHEAT__ function' <<< "$new"; then
+            echo "Noa cheat loaded."
+            break
+          fi
+        done
+      fi
+      "$BIN/sx" "$LIB/applysettings.lua" >/dev/null 2>&1 || true
+      echo "settings applied (sens 0.25, CameraToggle, Performance, lowest quality, fullscreen, volume 0.5)."
+      # per-game extra autoload scripts
+      extras=$(awk -F'\t' -v p="$placeid" '$2==p {print $6}' "$GAMES" | head -1)
+      if [[ -n "$extras" ]]; then
+        IFS=',' read -ra _exs <<< "$extras"
+        for _ex in "${_exs[@]}"; do
+          [[ -z "$_ex" || "$_ex" == "Noa" ]] && continue
+          if [[ -f "$SCRIPTS/$_ex.lua" || -f "$SCRIPTS/$_ex" ]]; then
+            "$BIN/sx" "$_ex" >/dev/null 2>&1 || true
+            echo "autoload: $_ex"
+          else
+            echo "warning: autoload script not found in scripts/: $_ex" >&2
+          fi
+        done
+      fi
+    else
+      echo "warning: join not confirmed within timeout." >&2
+    fi
+  fi
+}
+
+case "${1:-}" in
+  "" ) launch "" 0 "${NO_BOOST:-0}" ;;
+  -h|--help|help) usage ;;
+  list|ls) cmd_list ;;
+  save) shift; cmd_save "${1:-}" ;;
+  rm|remove) shift; cmd_rm "${1:-}" ;;
+  add|attach) shift; cmd_attach "${1:-}" "${2:-}" add ;;
+  del|detach) shift; cmd_attach "${1:-}" "${2:-}" del ;;
+  stop) stop_client; echo "stopped." ;;
+  clean)
+    if pgrep -x Main >/dev/null 2>&1; then echo "Sober is running — run 'sober-play stop' first." >&2; exit 1; fi
+    VAR="$SOBER/home/.var/app/org.vinegarhq.Sober"
+    before=$(du -sk "$SOBER" | cut -f1)
+    rm -rf "$VAR/cache/sober" "$VAR/data/sober/crashes" \
+           "$VAR/data/sober/assets/ota_rbxm_decompressed_cache" \
+           "$VAR/data/sober/assets/UniversalApp_cache" \
+           "$VAR/data/sober/assets/UniversalApp_cache_checksum" \
+           "$VAR/data/sober/appData/OTAPatchBackups" \
+           "$SOBER/work/.sx."* "$SOBER/tmp/"* /tmp/opencode/aob_libroblox.so 2>/dev/null || true
+    after=$(du -sk "$SOBER" | cut -f1)
+    echo "cleaned. freed $(( (before - after) / 1024 )) MB; ~/Sober now $(( after / 1024 )) MB"
+    ;;
+  --*)
+    no_cheat=0; no_boost=0
+    for a in "$@"; do [[ "$a" == "--no-cheat" ]] && no_cheat=1; [[ "$a" == "--no-boost" ]] && no_boost=1; done
+    launch "" "$no_cheat" "$no_boost" ;;
+  *)
+    row=$(lookup "$1")
+    if [[ -z "$row" ]]; then
+      echo "unknown game: $1 — try 'sober-play list'" >&2; exit 1
+    fi
+    place=$(printf '%s' "$row" | cut -f1)
+    nm=$(printf '%s' "$row" | cut -f2)
+    echo "launching '$nm' (placeId=$place)..."
+    launch "roblox://experiences/start?placeId=$place" "${NO_CHEAT:-0}" "${NO_BOOST:-0}"
+    ;;
+esac

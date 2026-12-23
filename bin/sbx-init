@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+set -euo pipefail
+source "$(dirname "${BASH_SOURCE[0]}")/_common.sh"
+
+sbx_init_dirs
+
+if sbx_baseline_ready; then
+  echo "baseline already exists — reset with sbx-clean first"
+  echo "  started: $(cat "$STATEDIR/started.at" 2>/dev/null || echo unknown)"
+  exit 0
+fi
+
+pacman -Qq | sort > "$STATEDIR/baseline/pacman.txt"
+docker ps -aq --format '{{.ID}} {{.Names}}' 2>/dev/null | sort > "$STATEDIR/baseline/docker.containers" || : > "$STATEDIR/baseline/docker.containers"
+docker volume ls -q 2>/dev/null | sort > "$STATEDIR/baseline/docker.volumes" || : > "$STATEDIR/baseline/docker.volumes"
+docker network ls -q 2>/dev/null | sort > "$STATEDIR/baseline/docker.networks" || : > "$STATEDIR/baseline/docker.networks"
+docker image ls --format '{{.ID}}' 2>/dev/null | sort -u > "$STATEDIR/baseline/docker.images" || : > "$STATEDIR/baseline/docker.images"
+
+# copy user git identity into the sandbox home so clones/commits work
+[[ -f "$REAL_HOME/.gitconfig" ]] && cp -a "$REAL_HOME/.gitconfig" "$SOBER/home/.gitconfig"
+[[ -d "$REAL_HOME/.ssh" ]] && cp -a "$REAL_HOME/.ssh" "$SOBER/home/.ssh" && chmod 700 "$SOBER/home/.ssh"
+
+date -Is > "$STATEDIR/started.at"
+sbx_log "INIT baseline captured ($(wc -l < "$STATEDIR/baseline/pacman.txt") packages, $(wc -l < "$STATEDIR/baseline/docker.containers") containers)"
+echo "sbx initialized at $SOBER"
+echo "  baseline: $(wc -l < "$STATEDIR/baseline/pacman.txt") packages, $HOME docker state"
+echo "  next:    sbx bash    (then: pacman / git clone / docker — all tracked)"

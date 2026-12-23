@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+set -euo pipefail
+SOBER="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." && pwd -P)"
+SCRATCH="$SOBER/home/.var/app/org.vinegarhq.Sober/scratch"
+HOOK="$SOBER/lib/hook"
+
+if [[ ! -f "$HOOK/exec_hook.so" ]]; then
+  echo "Noa hook is not built yet — run ./install.sh first." >&2
+  exit 1
+fi
+mkdir -p "$SCRATCH/profiles"
+cp -f "$HOOK/exec_hook.so" "$SCRATCH/exec_hook.so"
+[[ -f "$HOOK/shim.luac" ]] && cp -f "$HOOK/shim.luac" "$SCRATCH/shim.luac"
+cp -f "$HOOK"/profiles/*.ini "$SCRATCH/profiles/" 2>/dev/null || true
+
+exec env SBX_GUI=1 "$SOBER/bin/sbx" flatpak run --no-documents-portal --command=sh org.vinegarhq.Sober \
+  -c "echo $SCRATCH/exec_hook.so > /etc/ld.so.preload; exec sober \"\$@\"" sober "$@"

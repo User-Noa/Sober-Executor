@@ -1,0 +1,87 @@
+{
+  "version": 1,
+  "targets": [
+    {
+      "name": "luau_load",
+      "kind": "direct",
+      "pattern": "55 48 89 E5 41 57 41 56 41 55 41 54 53 48 83 EC ?? 49 89 D5 49 89 F7 48 89 FB 48 8B 05 ?? ?? ?? ?? 48 8B 00 48 89 45 D0 4C 8B 67 18 49 8B 44 24 38 49 3B 44 24 30 72 ??"
+    },
+    {
+      "name": "lua_resume",
+      "kind": "direct",
+      "pattern": "55 48 89 E5 41 57 41 56 53 50 41 89 D6 48 89 FB E8 ?? ?? ?? ?? 41 89 C7 85 C0 75 ?? 48 8B 43 ?? 48 8B 80 ?? ?? ?? ?? 48 85 C0 75 ?? 44 0F B7 7B ??"
+    },
+    {
+      "name": "lua_newthread",
+      "kind": "direct",
+      "pattern": "55 48 89 E5 41 56 53 48 89 FB 48 8B 47 ?? 48 8B 48 ?? 48 3B 48 ?? 72 ?? 48 89 DF BE 01 00 00 00 E8 ?? ?? ?? ?? 8A 43 ?? A8 04 74 ?? 48 8B 4B ?? 24 FB 88 43 ??"
+    },
+    {
+      "name": "luau_execute",
+      "kind": "direct",
+      "pattern": "55 48 89 E5 41 57 41 56 41 55 41 54 53 48 81 EC ?? ?? ?? ?? 49 89 FD 48 8B 05 ?? ?? ?? ?? 48 8B 00 48 89 45 D0 48 8B 47 ?? F6 40 ?? 04 74 ??"
+    },
+    {
+      "name": "lua_newstate",
+      "kind": "direct",
+      "pattern": "55 48 89 E5 41 57 41 56 41 55 41 54 53 50 49 89 F6 49 89 FF 45 31 E4 41 BD ?? ?? ?? ?? B9 ?? ?? ?? ?? 48 89 F7 31 F6 31 D2 41 FF D7 48 85 C0"
+    },
+    {
+      "name": "allocator",
+      "kind": "direct",
+      "pattern": "48 89 F7 48 85 C9 74 ?? 48 89 CE E9 ?? ?? ?? ?? 55 48 89 E5 E8 ?? ?? ?? ?? 31 C0 5D C3"
+    },
+    {
+      "name": "luaE_newthread",
+      "kind": "direct",
+      "pattern": "55 48 89 E5 41 56 53 48 89 FB 0F B6 57 ?? BE ?? ?? ?? ?? B9 09 00 00 00 45 31 C0 E8 ?? ?? ?? ?? 49 89 C6 BA ?? ?? ?? ?? 48 89 C7 31 F6 E8"
+    },
+    {
+      "name": "stack_init",
+      "kind": "direct",
+      "pattern": "55 48 89 E5 41 56 53 49 89 F6 48 89 FB 0F B6 17 BE ?? ?? ?? ?? 4C 89 F7 E8 ?? ?? ?? ?? 48 89 43 ?? 48 89 43 ?? C7 83 ?? ?? ?? ?? 08 00 00 00"
+    },
+    {
+      "name": "dispatch_table",
+      "kind": "lea",
+      "resolve_at": 6,
+      "validate": "data",
+      "pattern": "0F B6 3A 4C 8D 25 ?? ?? ?? ?? 49 8D 3C FC 48 89 ?? ?? ?? ?? ?? 48 89 B5 ?? ?? ?? ?? 49 89 D2 FF 27"
+    },
+    {
+      "name": "lua_pushlstring",
+      "kind": "direct",
+      "pattern": "55 48 89 E5 41 57 41 56 41 54 53 49 89 D6 49 89 F7 48 89 FB 48 8B 47 ?? 48 8B 48 ?? 48 3B 48 ?? 72 ?? 48 89 DF BE 01 00 00 00"
+    },
+    {
+      "name": "cap_raise",
+      "kind": "direct",
+      "pattern": "55 48 89 E5 41 57 41 56 41 54 53 48 89 CB 49 89 D6 49 89 F7 49 89 FC 48 8B 7F 28 49 8B 44 24 30 48 85 C0 74 ?? 49 8B 74 24 18 FF D0 48 89 C7 49 89 44 24 28 49 C7 44 24 30 00 00 00 00 48 F7 D7"
+    },
+    {
+      "name": "cap_gate_inst",
+      "kind": "direct",
+      "pattern": "55 48 89 E5 41 56 53 49 89 F6 48 89 FB 48 8B 47 18 48 8B 88 90 01 00 00 48 85 C9 74 ?? 0F B6 F1 84 D2 48 0F 44 F1 48 8B 48 08 F6 01 01 74 ?? 48 8B 49 10"
+    },
+    {
+      "name": "cap_gate_parallel",
+      "kind": "direct",
+      "pattern": "55 48 89 E5 41 56 53 48 89 F3 49 89 FE 48 8B 47 18 48 8B B8 90 01 00 00 48 89 F1 48 F7 D1 48 85 CF 74 ?? 48 21 CF 48 8B 50 08"
+    },
+    {
+      "name": "cap_gate_vm",
+      "kind": "direct",
+      "pattern": "55 48 89 E5 41 56 53 48 89 F3 49 89 FE 48 8B 47 18 0F B6 B8 90 01 00 00 89 D9 F7 D1 85 CF 74 ?? 89 D9 F7 D1 21 CF"
+    },
+    {
+      "name": "cap_method_branch1",
+      "kind": "direct",
+      "pattern": "0F 84 ?? ?? ?? ?? 4C 21 E7 49 8B 56 08 F6 02 01"
+    },
+    {
+      "name": "cap_method_branch2",
+      "kind": "direct",
+      "pattern": "74 ?? 4C 21 E7 49 8B 56 08 F6 02 01 74 ?? 48 8B 52 10"
+    }
+  ]
+}

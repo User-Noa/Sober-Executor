@@ -1,0 +1,5 @@
+{
+  global:
+    sendto; sendmsg; connect; bind; eglSwapBuffers; sigaction; pthread_create; pthread_setname_np;
+  local: *;
+};

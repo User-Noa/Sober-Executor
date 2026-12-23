@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+set -uo pipefail
+for p in firefox firefox-bin chromium chromium-browser google-chrome google-chrome-stable brave brave-browser vivaldi opera microsoft-edge telegram-desktop AyuGram discord Vesktop spotify vlc mpv celluloid steam qbittorrent obs thunderbird zoom slack; do
+  pkill -x "$p" 2>/dev/null || true
+done
+# CPU -> performance governor (needs root; prompts on a terminal or uses NOPASSWD sudo)
+sudo -n sh -c 'for g in /sys/devices/system/cpu/cpu*/cpufreq/scaling_governor; do echo performance > "$g" 2>/dev/null || true; done' 2>/dev/null || true
+gov=$(cat /sys/devices/system/cpu/cpu0/cpufreq/scaling_governor 2>/dev/null || echo "?")
+echo "boost: extra apps closed, cpu governor=$gov"

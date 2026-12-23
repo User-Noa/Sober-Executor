@@ -1,0 +1,24 @@
+#!/usr/bin/env bash
+source "$(dirname "${BASH_SOURCE[0]}")/_common.sh"
+
+echo "== sbx status =="
+echo "root:      $SOBER"
+echo "started:   $(cat "$STATEDIR/started.at" 2>/dev/null || echo 'not initialized')"
+if sbx_baseline_ready; then
+  echo "baseline:  $(wc -l < "$STATEDIR/baseline/pacman.txt") packages"
+fi
+echo
+echo "-- packages added ($(awk '{print $2}' "$STATEDIR/installed.pkgs" 2>/dev/null | sort -u | grep -c . || true))"
+awk '{print "  " $0}' "$STATEDIR/installed.pkgs" 2>/dev/null
+echo
+echo "-- docker created"
+for k in containers volumes networks images; do
+  f="$STATEDIR/docker.created.$k"
+  [[ -s "$f" ]] && { echo "  [$k]"; sed 's/^/    /' "$f"; }
+done
+echo
+echo "-- stray writes outside sandbox"
+if [[ -s "$LOGDIR/stray.log" ]]; then sed 's/^/  /' "$LOGDIR/stray.log"; else echo "  none"; fi
+echo
+echo "-- sandbox home size"
+du -sh "$SOBER/home" "$SOBER/work" 2>/dev/null | sed 's/^/  /'

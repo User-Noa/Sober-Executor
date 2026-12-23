@@ -1,0 +1,20 @@
+# runtime / sandbox data
+home/
+work/
+logs/
+state/
+tmp/
+games.tsv
+
+# built artifacts
+lib/hook/exec_hook.so
+lib/hook/shim.luac
+lib/hook/luau_compile
+lib/hook/profiles/*.ini
+lib/hook/profiles/*.json
+!lib/hook/profiles/.gitkeep
+bin/*.pyc
+lib/__pycache__/
+*.log
+*.luac
+.DS_Store
