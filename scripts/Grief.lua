@@ -1,0 +1,177 @@
+-- GriefAll — teleport-slap every player in the server (Climb Scary Worm Tower 3)
+-- Requires: Slap Hand equipped (or any tool with Config / AbilityEvent in Character)
+-- Keys:  End = toggle grief-loop on/off
+-- Flags: getgenv().NoaGrief.active = true|false   |  .interval = 0.3
+-- Stop:  getgenv().NoaGrief.stop()
+
+local Players = game:GetService("Players")
+local UIS = game:GetService("UserInputService")
+local RS = game:GetService("RunService")
+local ws = game:GetService("Workspace")
+local lp = Players.LocalPlayer
+
+if getgenv().NoaGrief and type(getgenv().NoaGrief.stop) == "function" then
+  pcall(getgenv().NoaGrief.stop)
+end
+
+local G = {
+  active = false,
+  interval = 0.3,
+  nextAt = 0,
+  idx = 0,
+  floor = nil,
+  conns = {},
+  origSizes = {},
+  stopped = false,
+  hits = 0,
+}
+
+local function conn(evt, fn)
+  local c = evt:Connect(fn)
+  table.insert(G.conns, c)
+  return c
+end
+
+local function ensureFloor()
+  local folder = ws:FindFirstChild("PersistentRevengeSafetyFloors")
+  if not folder then return nil end
+  local p = G.floor
+  if not p or p.Parent ~= folder then
+    p = folder:FindFirstChild("NoaGriefFloor")
+    if not p then
+      p = Instance.new("Part")
+      p.Name = "NoaGriefFloor"
+      p.Anchored = true
+      p.CanCollide = true
+      p.CanTouch = false
+      p.CanQuery = true
+      p.Transparency = 1
+      p.Size = Vector3.new(30, 1, 30)
+      p.Parent = folder
+    end
+    G.floor = p
+  end
+  return p
+end
+
+local function getSlap()
+  lp = lp or Players.LocalPlayer
+  if not lp then return nil, nil end
+  local ch = lp.Character
+  if not ch then return nil, nil end
+  for _, c in ipairs(ch:GetChildren()) do
+    if c:IsA("Tool") and (c:FindFirstChild("Config") or c.Name:find("Slap")) then
+      return c, ch
+    end
+  end
+  local hum = ch:FindFirstChildOfClass("Humanoid")
+  local bp = lp:FindFirstChild("Backpack")
+  if hum and bp then
+    for _, c in ipairs(bp:GetChildren()) do
+      if c:IsA("Tool") and (c:FindFirstChild("Config") or c.Name:find("Slap")) then
+        pcall(function() hum:EquipTool(c) end)
+        return c, ch
+      end
+    end
+  end
+  return nil, ch
+end
+
+local function targets()
+  lp = lp or Players.LocalPlayer
+  local out = {}
+  for _, p in ipairs(Players:GetPlayers()) do
+    if p ~= lp then
+      local ch = p.Character
+      local r = ch and ch:FindFirstChild("HumanoidRootPart")
+      local h = ch and ch:FindFirstChildOfClass("Humanoid")
+      if r and h and h.Health > 0 then
+        out[#out + 1] = { player = p, root = r, hum = h }
+      end
+    end
+  end
+  return out
+end
+
+local function strike(tool)
+  local handle = tool:FindFirstChild("Handle") or tool:FindFirstChild("Hand")
+  if handle and handle:IsA("BasePart") then
+    if not G.origSizes[handle] then G.origSizes[handle] = handle.Size end
+    handle.Size = Vector3.new(30, 30, 30)
+    handle.CanTouch = true
+  end
+  local cfg = tool:FindFirstChild("Config")
+  if cfg then
+    local cd = cfg:FindFirstChild("Cooldown")
+    local acd = cfg:FindFirstChild("AbilityCooldown")
+    if cd then pcall(function() cd.Value = 0 end) end
+    if acd then pcall(function() acd.Value = 0 end) end
+  end
+  pcall(function() tool.Enabled = true end)
+  pcall(function() tool:Activate() end)
+  local ae = tool:FindFirstChild("AbilityEvent")
+  if ae then
+    pcall(function() ae.Sandboxed = true end)
+    pcall(function() ae:FireServer() end)
+  end
+end
+
+local function tick()
+  if G.stopped then return end
+  lp = lp or Players.LocalPlayer
+  local tool, ch = getSlap()
+  local root = ch and ch:FindFirstChild("HumanoidRootPart")
+  local floor = ensureFloor()
+  if floor and root then
+    floor.CFrame = CFrame.new(root.Position.X, root.Position.Y - 6, root.Position.Z)
+  end
+  if not G.active then return end
+  local now = os.clock()
+  if now < G.nextAt then return end
+  G.nextAt = now + G.interval
+  if not tool or not root then return end
+
+  local ts = targets()
+  if #ts == 0 then return end
+  G.idx = (G.idx % #ts) + 1
+  local t = ts[G.idx]
+
+  -- teleport onto the target and swing
+  local targetPos = t.root.Position
+  root.AssemblyLinearVelocity = Vector3.zero
+  root.CFrame = CFrame.new(targetPos + Vector3.new(0, 0, 2.5), targetPos)
+  if floor then floor.CFrame = CFrame.new(root.Position.X, root.Position.Y - 6, root.Position.Z) end
+  strike(tool)
+  G.hits = G.hits + 1
+end
+
+conn(RS.Heartbeat, tick)
+
+conn(UIS.InputBegan, function(input, processed)
+  if input.KeyCode == Enum.KeyCode.End then
+    G.active = not G.active
+    print("[NoaGrief] " .. (G.active and "ON — teleport-slapping everyone" or "OFF"))
+  end
+end)
+
+local api = {}
+api.__index = function(_, k)
+  if k == "active" then return G.active end
+  if k == "interval" then return G.interval end
+  if k == "hits" then return G.hits end
+  return nil
+end
+api.__newindex = function(_, k, v)
+  if k == "active" then G.active = v and true or false
+  elseif k == "interval" then G.interval = math.max(0.1, tonumber(v) or G.interval) end
+end
+function api.stop()
+  G.stopped = true
+  for _, c in ipairs(G.conns) do pcall(function() c:Disconnect() end) end
+  if G.floor then pcall(function() G.floor:Destroy() end) end
+  for h, sz in pairs(G.origSizes) do
+    if h and h.Parent then pcall(function() h.Size = sz end) end
+  end
+end
+getgenv().NoaGrief = setmetatable(api, api)
+print("[NoaGrief] ready — press End or set getgenv().NoaGrief.active = true (Slap Hand in hand)")

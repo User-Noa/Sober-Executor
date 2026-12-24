@@ -185,7 +185,8 @@ launch() {
   date +%s > "$SOBER/logs/session-start"
   printf '2' > "$SCRATCH/gate_mode"
   printf '11' > "$SCRATCH/hook_mode"
-  touch "$SCRATCH/resume_off" "$SCRATCH/vm_free"
+  touch "$SCRATCH/resume_off"
+  rm -f "$SCRATCH/vm_free"
   rm -f "$SCRATCH/noenv"
   if [[ "$no_boost" != 1 ]]; then
     "$BIN/sober-boost"
@@ -210,11 +211,23 @@ launch() {
     sudo_local sh -c 'renice -n -10 -p $(pgrep -x Main) $(pgrep -x sober) >/dev/null 2>&1' 2>/dev/null || true
   }
   if [[ -n "$uri" ]]; then
+    # wait on the host log for Roblox to actually join the server (no executor calls yet,
+    # so the hook pins to the real game VM on the first job)
+    local logjoined=0
+    for _ in $(seq 1 90); do
+      if grep -aq 'SessionReporterState_GameLoaded' "$SOBER/logs/sober-inject.log" 2>/dev/null; then logjoined=1; break; fi
+      sleep 1
+    done
+    if [[ $logjoined != 1 ]]; then
+      echo "warning: game did not finish joining (check your internet / Roblox login)" >&2
+      return 1
+    fi
+    sleep 5
     local inplace=0
     for _ in $(seq 1 60); do
       local mark new
       mark=$(stat -c%s "$CONSOLE" 2>/dev/null || echo 0)
-      "$BIN/sx" -c 'print("__NC_IN__", game.PlaceId)' >/dev/null 2>&1 || true
+      "$BIN/sx" -c 'local p=game:GetService("Players"); local lp=p.LocalPlayer; local ch=lp and lp.Character; if ch and ch:FindFirstChild("HumanoidRootPart") then print("__NC_IN__", game.PlaceId) end' >/dev/null 2>&1 || true
       sleep 0.3
       new=$(tail -c +$((mark + 1)) "$CONSOLE" 2>/dev/null || true)
       if grep -aq '__NC_IN__' <<< "$new"; then inplace=1; break; fi
@@ -274,8 +287,20 @@ launch() {
   fi
 }
 
-case "${1:-}" in
-  "" ) launch "" 0 "${NO_BOOST:-0}" ;;
+no_cheat=0; no_boost=0
+_args=()
+for _a in "$@"; do
+  case "$_a" in
+    --no-cheat) no_cheat=1 ;;
+    --no-boost) no_boost=1 ;;
+    *) _args+=("$_a") ;;
+  esac
+done
+set -- "${_args[@]+"${_args[@]}"}"
+cmd="${1:-}"
+
+case "$cmd" in
+  "" ) launch "" "$no_cheat" "$no_boost" ;;
   -h|--help|help) usage ;;
   list|ls) cmd_list ;;
   save) shift; cmd_save "${1:-}" ;;
@@ -294,12 +319,8 @@ case "${1:-}" in
            "$VAR/data/sober/appData/OTAPatchBackups" \
            "$SOBER/work/.sx."* "$SOBER/tmp/"* /tmp/opencode/aob_libroblox.so 2>/dev/null || true
     after=$(du -sk "$SOBER" | cut -f1)
-    echo "cleaned. freed $(( (before - after) / 1024 )) MB; ~/Sober now $(( after / 1024 )) MB"
+    echo "cleaned. freed $(( (before - after) / 1024 )) MB; Sober now $(( after / 1024 )) MB"
     ;;
-  --*)
-    no_cheat=0; no_boost=0
-    for a in "$@"; do [[ "$a" == "--no-cheat" ]] && no_cheat=1; [[ "$a" == "--no-boost" ]] && no_boost=1; done
-    launch "" "$no_cheat" "$no_boost" ;;
   *)
     row=$(lookup "$1")
     if [[ -z "$row" ]]; then
@@ -308,6 +329,6 @@ case "${1:-}" in
     place=$(printf '%s' "$row" | cut -f1)
     nm=$(printf '%s' "$row" | cut -f2)
     echo "launching '$nm' (placeId=$place)..."
-    launch "roblox://experiences/start?placeId=$place" "${NO_CHEAT:-0}" "${NO_BOOST:-0}"
+    launch "roblox://experiences/start?placeId=$place" "$no_cheat" "$no_boost"
     ;;
 esac

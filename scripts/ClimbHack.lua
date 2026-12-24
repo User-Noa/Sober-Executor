@@ -64,6 +64,8 @@ end
 
 -- ---------------------------------------------------------- helpers
 local function getRoot()
+  lp = lp or Players.LocalPlayer
+  if not lp then return nil, nil end
   local ch = lp.Character
   if not ch then return nil, nil end
   local hum = ch:FindFirstChildOfClass("Humanoid")
@@ -74,6 +76,8 @@ local function getRoot()
 end
 
 local function findSlapTool()
+  lp = lp or Players.LocalPlayer
+  if not lp then return nil end
   local ch = lp.Character
   if not ch then return nil end
   for _, c in ipairs(ch:GetChildren()) do
@@ -91,6 +95,7 @@ end
 -- ---------------------------------------------------------- per-frame core
 local function heartbeat(dt)
   if H.stopped then return end
+  lp = lp or Players.LocalPlayer
   local root, hum = getRoot()
 
   -- safety floor always under us (anti-fly bypass)
