@@ -32,6 +32,16 @@ local H = {
   stopped = false,
 }
 
+
+local function killAntiFly()
+  lp = lp or Players.LocalPlayer
+  local ps = lp and lp:FindFirstChild("PlayerScripts")
+  local sp = game:GetService("StarterPlayer"):FindFirstChild("StarterPlayerScripts")
+  for _, c in ipairs({ ps and ps:FindFirstChild("AntiFlyClient"), sp and sp:FindFirstChild("AntiFlyClient") }) do
+    if c then pcall(function() c:Destroy() end) end
+  end
+end
+
 local function mkConn(evt, fn, ...)
   local c = evt:Connect(fn, ...)
   table.insert(H.conns, c)
@@ -99,6 +109,7 @@ end
 local function heartbeat(dt)
   if H.stopped then return end
   lp = lp or Players.LocalPlayer
+  killAntiFly()
   local root, hum = getRoot()
 
   -- safety floor always under us (anti-fly bypass)

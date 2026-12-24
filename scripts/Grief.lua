@@ -27,7 +27,18 @@ local G = {
   step = 3.0,
   target = nil,
   vim = nil,
+  hitAt = 0,
 }
+
+
+local function killAntiFly()
+  lp = lp or Players.LocalPlayer
+  local ps = lp and lp:FindFirstChild("PlayerScripts")
+  local sp = game:GetService("StarterPlayer"):FindFirstChild("StarterPlayerScripts")
+  for _, c in ipairs({ ps and ps:FindFirstChild("AntiFlyClient"), sp and sp:FindFirstChild("AntiFlyClient") }) do
+    if c then pcall(function() c:Destroy() end) end
+  end
+end
 
 local function conn(evt, fn)
   local c = evt:Connect(fn)
@@ -152,17 +163,19 @@ local function tick()
   end
   if not G.active or not root or not tool then
     G.target = nil
+    G.hitAt = 0
     return
   end
   local now = os.clock()
+  killAntiFly()
 
-  -- pick a new target when idle
   if not G.target then
     if now < G.nextAt then return end
     local ts = targets()
     if #ts == 0 then return end
     G.idx = (G.idx % #ts) + 1
     G.target = ts[G.idx]
+    G.hitAt = 0
   end
 
   local t = G.target
@@ -171,25 +184,26 @@ local function tick()
   local th = tch and tch:FindFirstChildOfClass("Humanoid")
   if not tr or not th or th.Health <= 0 then
     G.target = nil
+    G.hitAt = 0
     G.nextAt = now + 0.05
     return
   end
 
-  -- desk-check: stay close to the target; if somehow reset far away, step back
-  local goal = tr.Position + Vector3.new(0, 0, 2.5)
-  local cur = root.Position
-  local delta = goal - cur
-  local dist = delta.Magnitude
-  if dist <= math.max(G.step, 2.5) then
+  if G.hitAt == 0 then
     root.AssemblyLinearVelocity = Vector3.zero
-    root.CFrame = CFrame.new(cur, tr.Position) -- face the target
-    strike(tool, tr)
-    G.target = nil
-    G.nextAt = now + G.interval
-  else
-    local stepVec = delta.Unit * math.min(G.step, dist)
-    root.CFrame = CFrame.new(cur + stepVec, tr.Position)
+    root.CFrame = tr.CFrame
+    G.hitAt = now + 0.12
+    return
   end
+  if now < G.hitAt then
+    root.CFrame = tr.CFrame
+    return
+  end
+  root.CFrame = tr.CFrame
+  strike(tool, tr)
+  G.hitAt = 0
+  G.target = nil
+  G.nextAt = now + G.interval
 end
 
 conn(RS.Heartbeat, tick)
