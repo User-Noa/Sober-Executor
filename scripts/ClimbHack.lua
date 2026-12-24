@@ -30,6 +30,7 @@ local H = {
   lastSlap = 0,
   lastAbility = 0,
   stopped = false,
+  useFloor = false,
 }
 
 
@@ -52,6 +53,12 @@ end
 local function ensureFloor()
   local folder = ws:FindFirstChild("PersistentRevengeSafetyFloors")
   if not folder then return nil end
+  if not H.useFloor then
+    if H.floor then pcall(function() H.floor:Destroy() end); H.floor = nil end
+    local old = folder:FindFirstChild("NoaSafetyFloor")
+    if old then pcall(function() old:Destroy() end) end
+    return nil
+  end
   if H.floor and H.floor.Parent == folder then return H.floor end
   local p = H.floor
   if not p or p.Parent ~= folder then
@@ -216,6 +223,7 @@ api.__index = function(_, k)
   if k == "slapAura" then return H.slapAura end
   if k == "spaceDown" then return H.spaceDown end
   if k == "ctrlDown" then return H.ctrlDown end
+  if k == "useFloor" then return H.useFloor end
   return nil
 end
 api.__newindex = function(_, k, v)
@@ -226,6 +234,7 @@ api.__newindex = function(_, k, v)
   elseif k == "speedVal" then H.speedVal = tonumber(v) or H.speedVal
   elseif k == "spaceDown" then H.spaceDown = v and true or false
   elseif k == "ctrlDown" then H.ctrlDown = v and true or false
+  elseif k == "useFloor" then H.useFloor = v and true or false
   end
 end
 function api.stop()

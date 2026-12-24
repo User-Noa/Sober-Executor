@@ -28,6 +28,7 @@ local G = {
   target = nil,
   vim = nil,
   hitAt = 0,
+  useFloor = false,
 }
 
 
@@ -49,6 +50,12 @@ end
 local function ensureFloor()
   local folder = ws:FindFirstChild("PersistentRevengeSafetyFloors")
   if not folder then return nil end
+  if not G.useFloor then
+    if G.floor then pcall(function() G.floor:Destroy() end); G.floor = nil end
+    local old = folder:FindFirstChild("NoaGriefFloor")
+    if old then pcall(function() old:Destroy() end) end
+    return nil
+  end
   local p = G.floor
   if not p or p.Parent ~= folder then
     p = folder:FindFirstChild("NoaGriefFloor")
@@ -220,13 +227,15 @@ api.__index = function(_, k)
   if k == "active" then return G.active end
   if k == "interval" then return G.interval end
   if k == "step" then return G.step end
+  if k == "useFloor" then return G.useFloor end
   if k == "hits" then return G.hits end
   return nil
 end
 api.__newindex = function(_, k, v)
   if k == "active" then G.active = v and true or false
   elseif k == "interval" then G.interval = math.max(0.1, tonumber(v) or G.interval)
-  elseif k == "step" then G.step = math.max(1.2, math.min(20, tonumber(v) or G.step)) end
+  elseif k == "step" then G.step = math.max(1.2, math.min(20, tonumber(v) or G.step))
+  elseif k == "useFloor" then G.useFloor = v and true or false end
 end
 function api.stop()
   G.stopped = true
