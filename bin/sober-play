@@ -9,6 +9,19 @@ SCRATCH="$SOBER/home/.var/app/org.vinegarhq.Sober/scratch"
 CONSOLE="$SCRATCH/exec_console.log"
 touch "$GAMES"
 
+sudo_local() {
+  local pf="$SOBER/.sudo_pass"
+  if [[ $EUID -eq 0 ]]; then "$@"; return $?; fi
+  if sudo -n true 2>/dev/null; then sudo "$@"; return $?; fi
+  if [[ -f "$pf" ]]; then
+    printf '%s\n' "$(cat "$pf")" | sudo -S -p '' "$@"
+    return $?
+  fi
+  if [[ -t 0 ]]; then sudo "$@"; return $?; fi
+  return 1
+}
+
+
 usage() {
   cat <<'U'
 sober-play — launch Sober fast + auto-join saved games + auto-load scripts
@@ -175,7 +188,6 @@ launch() {
   touch "$SCRATCH/resume_off" "$SCRATCH/vm_free"
   rm -f "$SCRATCH/noenv"
   if [[ "$no_boost" != 1 ]]; then
-    if [[ -t 0 ]] && ! sudo -n true 2>/dev/null; then sudo -v 2>/dev/null || true; fi
     "$BIN/sober-boost"
   fi
   "$BIN/sober-settings"
@@ -195,7 +207,7 @@ launch() {
   fi
   echo "Sober launched, hook online."
   [[ "$no_boost" != 1 ]] && {
-    sudo -n sh -c 'renice -n -10 -p $(pgrep -x Main) $(pgrep -x sober) >/dev/null 2>&1' 2>/dev/null || true
+    sudo_local sh -c 'renice -n -10 -p $(pgrep -x Main) $(pgrep -x sober) >/dev/null 2>&1' 2>/dev/null || true
   }
   if [[ -n "$uri" ]]; then
     local inplace=0

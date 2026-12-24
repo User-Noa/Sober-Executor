@@ -18,3 +18,4 @@ lib/__pycache__/
 *.log
 *.luac
 .DS_Store
+.sudo_pass

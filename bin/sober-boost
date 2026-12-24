@@ -1,9 +1,23 @@
 #!/usr/bin/env bash
 set -uo pipefail
+SOBER="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." && pwd -P)"
+
+sudo_local() {
+  local pf="$SOBER/.sudo_pass"
+  if [[ $EUID -eq 0 ]]; then "$@"; return $?; fi
+  if sudo -n true 2>/dev/null; then sudo "$@"; return $?; fi
+  if [[ -f "$pf" ]]; then
+    printf '%s\n' "$(cat "$pf")" | sudo -S -p '' "$@"
+    return $?
+  fi
+  if [[ -t 0 ]]; then sudo "$@"; return $?; fi
+  return 1
+}
+
 for p in firefox firefox-bin chromium chromium-browser google-chrome google-chrome-stable brave brave-browser vivaldi opera microsoft-edge telegram-desktop AyuGram discord Vesktop spotify vlc mpv celluloid steam qbittorrent obs thunderbird zoom slack; do
   pkill -x "$p" 2>/dev/null || true
 done
 # CPU -> performance governor (needs root; prompts on a terminal or uses NOPASSWD sudo)
-sudo -n sh -c 'for g in /sys/devices/system/cpu/cpu*/cpufreq/scaling_governor; do echo performance > "$g" 2>/dev/null || true; done' 2>/dev/null || true
+sudo_local sh -c 'for g in /sys/devices/system/cpu/cpu*/cpufreq/scaling_governor; do echo performance > "$g" 2>/dev/null || true; done' 2>/dev/null || true
 gov=$(cat /sys/devices/system/cpu/cpu0/cpufreq/scaling_governor 2>/dev/null || echo "?")
 echo "boost: extra apps closed, cpu governor=$gov"
