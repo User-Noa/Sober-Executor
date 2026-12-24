@@ -75,15 +75,18 @@ local function getRoot()
   return torso, hum
 end
 
+local function isValidSlap(c)
+  if not c or not c:IsA("Tool") then return false end
+  if c.Name == "67 Slap" or c:GetAttribute("Fake") == true then return false end
+  return c.Name == "Slap Hand" or c:FindFirstChild("Config") ~= nil
+end
 local function findSlapTool()
   lp = lp or Players.LocalPlayer
   if not lp then return nil end
   local ch = lp.Character
   if not ch then return nil end
   for _, c in ipairs(ch:GetChildren()) do
-    if c:IsA("Tool") and (c.Name:find("Slap") or c:FindFirstChild("Config")) then
-      return c
-    end
+    if isValidSlap(c) then return c end
   end
   return nil
 end

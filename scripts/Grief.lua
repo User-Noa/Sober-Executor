@@ -24,6 +24,9 @@ local G = {
   origSizes = {},
   stopped = false,
   hits = 0,
+  step = 3.0,
+  target = nil,
+  vim = nil,
 }
 
 local function conn(evt, fn)
@@ -54,21 +57,25 @@ local function ensureFloor()
   return p
 end
 
+local function isValidSlap(c)
+  if not c or not c:IsA("Tool") then return false end
+  if c.Name == "67 Slap" or c:GetAttribute("Fake") == true then return false end
+  return c.Name == "Slap Hand" or c:FindFirstChild("Config") ~= nil
+end
 local function getSlap()
   lp = lp or Players.LocalPlayer
   if not lp then return nil, nil end
   local ch = lp.Character
   if not ch then return nil, nil end
   for _, c in ipairs(ch:GetChildren()) do
-    if c:IsA("Tool") and (c:FindFirstChild("Config") or c.Name:find("Slap")) then
-      return c, ch
-    end
+    if isValidSlap(c) then return c, ch end
   end
   local hum = ch:FindFirstChildOfClass("Humanoid")
   local bp = lp:FindFirstChild("Backpack")
   if hum and bp then
     for _, c in ipairs(bp:GetChildren()) do
-      if c:IsA("Tool") and (c:FindFirstChild("Config") or c.Name:find("Slap")) then
+      if isValidSlap(c) then
+        pcall(function() ch.Sandboxed = true end)
         pcall(function() hum:EquipTool(c) end)
         return c, ch
       end
@@ -93,11 +100,24 @@ local function targets()
   return out
 end
 
-local function strike(tool)
+local function getVim()
+  if not G.vim then G.vim = Instance.new("VirtualInputManager") end
+  return G.vim
+end
+
+local function click()
+  local vim = getVim()
+  local vp = workspace.CurrentCamera.ViewportSize
+  local x, y = vp.X / 2, vp.Y / 2
+  pcall(function() vim:SendMouseButtonEvent(x, y, 0, true, nil, 0) end)
+  pcall(function() vim:SendMouseButtonEvent(x, y, 0, false, nil, 0) end)
+end
+
+local function prepTool(tool)
   local handle = tool:FindFirstChild("Handle") or tool:FindFirstChild("Hand")
   if handle and handle:IsA("BasePart") then
     if not G.origSizes[handle] then G.origSizes[handle] = handle.Size end
-    handle.Size = Vector3.new(30, 30, 30)
+    handle.Size = Vector3.new(16, 16, 16)
     handle.CanTouch = true
   end
   local cfg = tool:FindFirstChild("Config")
@@ -108,12 +128,17 @@ local function strike(tool)
     if acd then pcall(function() acd.Value = 0 end) end
   end
   pcall(function() tool.Enabled = true end)
-  pcall(function() tool:Activate() end)
+end
+
+local function strike(tool, targetRoot)
+  prepTool(tool)
+  click()
   local ae = tool:FindFirstChild("AbilityEvent")
   if ae then
     pcall(function() ae.Sandboxed = true end)
     pcall(function() ae:FireServer() end)
   end
+  G.hits = G.hits + 1
 end
 
 local function tick()
@@ -125,24 +150,46 @@ local function tick()
   if floor and root then
     floor.CFrame = CFrame.new(root.Position.X, root.Position.Y - 6, root.Position.Z)
   end
-  if not G.active then return end
+  if not G.active or not root or not tool then
+    G.target = nil
+    return
+  end
   local now = os.clock()
-  if now < G.nextAt then return end
-  G.nextAt = now + G.interval
-  if not tool or not root then return end
 
-  local ts = targets()
-  if #ts == 0 then return end
-  G.idx = (G.idx % #ts) + 1
-  local t = ts[G.idx]
+  -- pick a new target when idle
+  if not G.target then
+    if now < G.nextAt then return end
+    local ts = targets()
+    if #ts == 0 then return end
+    G.idx = (G.idx % #ts) + 1
+    G.target = ts[G.idx]
+  end
 
-  -- teleport onto the target and swing
-  local targetPos = t.root.Position
-  root.AssemblyLinearVelocity = Vector3.zero
-  root.CFrame = CFrame.new(targetPos + Vector3.new(0, 0, 2.5), targetPos)
-  if floor then floor.CFrame = CFrame.new(root.Position.X, root.Position.Y - 6, root.Position.Z) end
-  strike(tool)
-  G.hits = G.hits + 1
+  local t = G.target
+  local tch = t.player.Character
+  local tr = tch and tch:FindFirstChild("HumanoidRootPart")
+  local th = tch and tch:FindFirstChildOfClass("Humanoid")
+  if not tr or not th or th.Health <= 0 then
+    G.target = nil
+    G.nextAt = now + 0.05
+    return
+  end
+
+  -- desk-check: stay close to the target; if somehow reset far away, step back
+  local goal = tr.Position + Vector3.new(0, 0, 2.5)
+  local cur = root.Position
+  local delta = goal - cur
+  local dist = delta.Magnitude
+  if dist <= math.max(G.step, 2.5) then
+    root.AssemblyLinearVelocity = Vector3.zero
+    root.CFrame = CFrame.new(cur, tr.Position) -- face the target
+    strike(tool, tr)
+    G.target = nil
+    G.nextAt = now + G.interval
+  else
+    local stepVec = delta.Unit * math.min(G.step, dist)
+    root.CFrame = CFrame.new(cur + stepVec, tr.Position)
+  end
 end
 
 conn(RS.Heartbeat, tick)
@@ -158,12 +205,14 @@ local api = {}
 api.__index = function(_, k)
   if k == "active" then return G.active end
   if k == "interval" then return G.interval end
+  if k == "step" then return G.step end
   if k == "hits" then return G.hits end
   return nil
 end
 api.__newindex = function(_, k, v)
   if k == "active" then G.active = v and true or false
-  elseif k == "interval" then G.interval = math.max(0.1, tonumber(v) or G.interval) end
+  elseif k == "interval" then G.interval = math.max(0.1, tonumber(v) or G.interval)
+  elseif k == "step" then G.step = math.max(1.2, math.min(20, tonumber(v) or G.step)) end
 end
 function api.stop()
   G.stopped = true
