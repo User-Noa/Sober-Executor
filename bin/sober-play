@@ -243,6 +243,8 @@ launch() {
           sleep 0.4
           new=$(tail -c +$((mark + 1)) "$CONSOLE" 2>/dev/null || true)
           if grep -aq '__NC_CHEAT__ function' <<< "$new"; then
+            "$BIN/sx" Noa >/dev/null 2>&1 || true
+            sleep 2
             echo "Noa cheat loaded."
             break
           fi
@@ -257,6 +259,8 @@ launch() {
         for _ex in "${_exs[@]}"; do
           [[ -z "$_ex" || "$_ex" == "Noa" ]] && continue
           if [[ -f "$SCRIPTS/$_ex.lua" || -f "$SCRIPTS/$_ex" ]]; then
+            "$BIN/sx" "$_ex" >/dev/null 2>&1 || true
+            sleep 1.5
             "$BIN/sx" "$_ex" >/dev/null 2>&1 || true
             echo "autoload: $_ex"
           else
