@@ -84,7 +84,7 @@
 
 ```bash
 git clone https://github.com/User-Noa/Sober-Executor.git
-cd Noa-Cheat
+cd Sober-Executor
 chmod +x install.sh
 ./install.sh
 ```
@@ -246,7 +246,7 @@ Everything is inside the project folder (Flatpak apps live in its private `home/
 
 ```bash
 ./bin/sober-play stop
-rm -rf ~/Documents/Sober     # or wherever you cloned the repo
+rm -rf ~/Sober-Executor    # or wherever you cloned the repo
 ```
 
 Your day-to-day Linux config (`~/.config`, `~/.local`, `/var/lib/flatpak`) was never touched.
