@@ -3,9 +3,6 @@
 # 🟣 Sober Executor — Lua Executor for Sober (Roblox on Linux)
 **The whole Roblox-on-Linux experience: Sober + external Lua executor + custom Noa cheat menu — installed from zero to hundred with one script.**
 
-[![English](https://img.shields.io/badge/Language-English-purple?style=for-the-badge)](README.md)
-[![Persian](https://img.shields.io/badge/Language-Persian-green?style=for-the-badge)](README_fa.md)
-
 <img src="https://img.shields.io/badge/Platform-Linux-4B0082?style=for-the-badge&logo=linux&logoColor=white" />
 <img src="https://img.shields.io/badge/Architecture-x86__64-6A0DAD?style=for-the-badge" />
 <img src="https://img.shields.io/badge/Engine-Lua-7C3AED?style=for-the-badge" />
