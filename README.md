@@ -1,7 +1,6 @@
 <div align="center">
 
-# 🟣 Sober Executor — Lua Executor for Sober 
-# (Roblox on Linux)
+# 🟣 Sober Executor — Lua Executor for Roblox
 **The whole Roblox-on-Linux experience: Sober + external Lua executor + custom Noa cheat menu — installed from zero to hundred with one script.**
 
 <img src="https://img.shields.io/badge/Platform-Linux-4B0082?style=for-the-badge&logo=linux&logoColor=white" />
